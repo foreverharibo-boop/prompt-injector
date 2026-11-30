@@ -19,7 +19,7 @@ try {
         if (eventTypes[name]) eventSource.on(eventTypes[name], refresh);
     }
     refresh();
-    console.info('[Prompt Injector] 0.1.0 loaded');
+    console.info('[Prompt Injector] 0.1.1 loaded');
 } catch (error) {
     console.error('[Prompt Injector] Initialization failed', error);
     globalThis.toastr?.error('실리 버전과 호환되지 않아 인젝터를 시작하지 못했어. 콘솔 오류를 확인해 줘.', '프롬프트 인젝터');

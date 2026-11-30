@@ -1,7 +1,9 @@
 import { countUserTurns, getInterval, isDue, MAX_INTERVAL, normalizeInterval, setIntervalForPrompt } from './schedule.js';
 
 const INSTALLED = Symbol.for('prompt-injector.ui.v1');
-const HELP = '1 = 매번 · 3 = 사용자 메시지 3·6·9번째에 · 0 = 제외';
+const HELP = '1 = 매번 · 3 = 사용자 메시지 3·6·9번째에 · 0 = 끄기';
+const toggleHooks = new WeakMap();
+const expandedHelp = new WeakMap();
 
 function fieldId(manager) {
     return `${manager.configuration.prefix}prompt_injector_interval`;
@@ -31,6 +33,54 @@ function makeInput(id, name, value) {
     return input;
 }
 
+function isEnabled(manager, identifier) {
+    return !manager.isPromptDisabledForActiveCharacter(identifier);
+}
+
+function displayInterval(manager, prompt) {
+    return isEnabled(manager, prompt.identifier) ? getInterval(prompt) : 0;
+}
+
+function syncEditor(manager, prompt) {
+    const save = document.getElementById(`${manager.configuration.prefix}prompt_manager_popup_entry_form_save`);
+    const input = document.getElementById(fieldId(manager));
+    if (!input || save?.dataset.pmPrompt !== prompt.identifier) return;
+    input.value = String(displayInterval(manager, prompt));
+    input.disabled = Boolean(prompt.marker) || !isEnabled(manager, prompt.identifier);
+}
+
+// ST's native toggle remains authoritative. Disabling keeps a configured N so
+// a temporary toggle-off doesn't erase it; an explicit frequency 0 resets to 1
+// when the user enables the prompt again.
+function installToggleHook(manager) {
+    let hook = toggleHooks.get(manager);
+    if (hook && manager.handleToggle === hook.wrapped) return hook;
+    const original = manager.handleToggle;
+    const wrapped = function (event) {
+        const id = event.target.closest('[data-pm-identifier]')?.dataset.pmIdentifier;
+        const prompt = manager.getPromptById(id);
+        if (prompt && !prompt.marker && !isEnabled(manager, id) && getInterval(prompt) === 0) {
+            setIntervalForPrompt(prompt, 1);
+        }
+        const result = original.call(this, event);
+        if (prompt) syncEditor(manager, prompt);
+        return result;
+    };
+    hook = { original, wrapped };
+    toggleHooks.set(manager, hook);
+    manager.handleToggle = wrapped;
+    return hook;
+}
+
+function storeInterval(manager, prompt, value, identifier = prompt.identifier) {
+    const interval = setIntervalForPrompt(prompt, value);
+    if (interval === 0) {
+        const entry = manager.getPromptOrderEntry(manager.activeCharacter, identifier);
+        if (entry) entry.enabled = false;
+    }
+    return interval;
+}
+
 function mountEditor(manager, prompt) {
     const prefix = manager.configuration.prefix;
     const textArea = document.getElementById(`${prefix}prompt_manager_popup_entry_form_prompt`);
@@ -44,8 +94,8 @@ function mountEditor(manager, prompt) {
     label.textContent = '삽입 빈도';
     const line = document.createElement('div');
     line.className = 'pi-editor-line';
-    const input = makeInput(fieldId(manager), prompt.name, getInterval(prompt));
-    input.disabled = Boolean(prompt.marker);
+    const input = makeInput(fieldId(manager), prompt.name, displayInterval(manager, prompt));
+    input.disabled = Boolean(prompt.marker) || !isEnabled(manager, prompt.identifier);
     const unit = document.createElement('span');
     unit.textContent = '번마다';
     line.append(input, unit);
@@ -62,40 +112,73 @@ export function decorateList(manager, getChat) {
     if (!list) return;
     const prefix = manager.configuration.prefix;
     const turn = countUserTurns(getChat());
+    const hook = installToggleHook(manager);
     const hintId = `${prefix}prompt_injector_hint`;
+    // Remove the old always-visible banner if updating in the same page.
     let hint = document.getElementById(hintId);
     if (!hint) {
         hint = document.createElement('div');
         hint.id = hintId;
-        hint.className = 'pi-hint';
         list.before(hint);
     }
-    hint.textContent = `프롬프트 인젝터 · ${HELP}\n변경 후 프리셋 저장 버튼으로 저장해 줘.`;
-    hint.title = '전체 채팅의 사용자 메시지 수를 기준으로 해. 숨긴 메시지도 포함해. 변경 후 프리셋 저장 버튼을 누르면 프리셋 파일에도 보관돼.';
+    hint.className = 'pi-help';
+    hint.hidden = !expandedHelp.get(manager);
+    hint.textContent = `${HELP}\n꺼진 항목은 0으로 표시돼. 설정 후 프리셋 저장 버튼을 눌러 줘.`;
+    const header = list.querySelector(`.${prefix}prompt_manager_list_head`);
+    if (header) {
+        header.querySelector('.pi-column-help')?.remove();
+        header.classList.add('pi-grid-row');
+        const cells = [...header.children];
+        cells[0]?.classList.add('pi-name-cell');
+        cells[1]?.classList.add('pi-controls-cell');
+        cells[2]?.classList.add('pi-tokens-cell');
+        const help = document.createElement('button');
+        help.type = 'button';
+        help.className = 'pi-column-help';
+        help.textContent = '빈도';
+        help.title = '삽입 빈도 도움말';
+        help.setAttribute('aria-label', '삽입 빈도 도움말');
+        help.setAttribute('aria-controls', hintId);
+        help.setAttribute('aria-expanded', String(!hint.hidden));
+        help.addEventListener('click', () => {
+            hint.hidden = !hint.hidden;
+            expandedHelp.set(manager, !hint.hidden);
+            help.setAttribute('aria-expanded', String(!hint.hidden));
+        });
+        header.append(help);
+    }
     for (const row of list.querySelectorAll('[data-pm-identifier]')) {
         const identifier = row.dataset.pmIdentifier;
         const prompt = manager.getPromptById(identifier);
-        if (!prompt || prompt.marker) continue;
+        if (!prompt) continue;
         row.querySelector('.pi-list-field')?.remove();
+        row.classList.add('pi-grid-row');
         const nameCell = row.querySelector(`.${prefix}prompt_manager_prompt_name`);
         if (!nameCell) continue;
-        nameCell.classList.add('pi-has-frequency');
-        const wrapper = document.createElement('label');
+        nameCell.classList.remove('pi-has-frequency');
+        nameCell.classList.add('pi-name-cell');
+        const controls = row.querySelector('.prompt_manager_prompt_controls')?.parentElement;
+        controls?.classList.add('pi-controls-cell');
+        row.querySelector('.prompt_manager_prompt_tokens')?.classList.add('pi-tokens-cell');
+        const toggle = row.querySelector('.prompt-manager-toggle-action');
+        if (toggle) {
+            toggle.removeEventListener('click', hook.original);
+            toggle.addEventListener('click', hook.wrapped);
+        }
+        if (prompt.marker) continue;
+        const wrapper = document.createElement('div');
         wrapper.className = 'pi-list-field';
-        const label = document.createElement('span');
-        label.textContent = '빈도';
-        const input = makeInput(`${prefix}pi_${identifier}`, prompt.name, getInterval(prompt));
-        const interval = getInterval(prompt);
-        const enabled = !manager.isPromptDisabledForActiveCharacter(identifier);
-        wrapper.title = `사용자 메시지 ${turn}개 기준: ${!enabled ? '원래 토글이 꺼져 있어' : isDue(interval, turn) ? '주기 조건 충족' : '이번 차례 제외'}\n생성 종류 조건도 함께 적용돼.`;
+        const enabled = isEnabled(manager, identifier);
+        const input = makeInput(`${prefix}pi_${identifier}`, prompt.name, displayInterval(manager, prompt));
+        input.disabled = !enabled;
+        wrapper.title = `사용자 메시지 ${turn}개 기준: ${!enabled ? '꺼짐 · 토글을 켜면 주기를 설정할 수 있어' : isDue(getInterval(prompt), turn) ? '주기 조건 충족' : '이번 차례 제외'}\n생성 종류 조건도 함께 적용돼.`;
         input.addEventListener('change', () => {
-            // Resolve again so a stale DOM element cannot edit a prior preset.
             const current = manager.getPromptById(identifier);
-            if (current !== prompt) return;
-            setIntervalForPrompt(current, input.value);
-            const editor = document.getElementById(fieldId(manager));
-            const saveButton = document.getElementById(`${prefix}prompt_manager_popup_entry_form_save`);
-            if (editor && saveButton?.dataset.pmPrompt === identifier) editor.value = input.value;
+            if (current !== prompt || !isEnabled(manager, identifier)) return;
+            storeInterval(manager, current, input.value);
+            input.value = String(displayInterval(manager, current));
+            input.disabled = !isEnabled(manager, identifier);
+            syncEditor(manager, current);
             try {
                 Promise.resolve(manager.saveServiceSettings()).catch(error => {
                     console.error('[Prompt Injector] Save failed', error);
@@ -107,10 +190,8 @@ export function decorateList(manager, getChat) {
                 globalThis.toastr?.error('삽입 빈도를 저장하지 못했어.', '프롬프트 인젝터');
             }
         });
-        wrapper.append(label, input);
-        // Stay inside the existing name cell: no extra grid column or changed
-        // ordering/toggle/delete controls, including on narrow mobile screens.
-        nameCell.append(wrapper);
+        wrapper.append(input);
+        row.append(wrapper);
     }
 }
 
@@ -131,7 +212,10 @@ export function installUIHooks(prototype, getChat) {
     prototype.updatePromptWithPromptEditForm = function (prompt, ...args) {
         const result = update.call(this, prompt, ...args);
         const input = document.getElementById(fieldId(this));
-        if (input && !input.disabled && !prompt.marker) setIntervalForPrompt(prompt, input.value);
+        if (input && !input.disabled && !prompt.marker) {
+            const save = document.getElementById(`${this.configuration.prefix}prompt_manager_popup_entry_form_save`);
+            storeInterval(this, prompt, input.value, prompt.identifier ?? save?.dataset.pmPrompt);
+        }
         return result;
     };
     prototype.clearEditForm = function (...args) {

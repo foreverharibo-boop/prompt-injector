@@ -1,52 +1,96 @@
-.pi-hint {
+/* Native name / controls / tokens layout plus one fixed, compact column. */
+#completion_prompt_manager #completion_prompt_manager_list .pi-grid-row {
+    grid-template-columns: minmax(0, 1fr) 42px 80px 38px;
+    grid-template-areas: "name frequency controls tokens";
+    column-gap: 8px;
+    align-items: center;
+}
+#completion_prompt_manager #completion_prompt_manager_list .pi-name-cell {
+    grid-area: name;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pi-controls-cell { grid-area: controls; min-width: 0; }
+.pi-tokens-cell { grid-area: tokens; min-width: 0; }
+.pi-list-field { grid-area: frequency; display: flex; align-items: center; justify-content: center; }
+.pi-column-help {
+    grid-area: frequency;
+    appearance: none;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.8em;
+    line-height: 1.4;
+    padding: 3px 0;
+    margin: 0;
+    cursor: help;
+    box-shadow: none;
+    opacity: 0.75;
+}
+.pi-column-help:hover, .pi-column-help[aria-expanded="true"] { opacity: 1; }
+.pi-help {
     margin: 6px 0;
-    font-size: 0.76em;
-    line-height: 1.5;
-    opacity: 0.8;
-    overflow-wrap: anywhere;
+    padding: 8px 10px;
+    border: 1px solid var(--SmartThemeBorderColor, currentColor);
+    border-radius: 6px;
+    font-size: 0.8em;
+    line-height: 1.6;
     white-space: pre-line;
 }
-.pi-list-field {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-inline-start: 7px;
-    white-space: nowrap;
-    vertical-align: middle;
-    font-size: 0.78em;
-    font-weight: normal;
-}
-.pi-list-field > span { opacity: 0.8; }
-#completion_prompt_manager #completion_prompt_manager_list .completion_prompt_manager_prompt_name.pi-has-frequency {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    min-width: 0;
-}
+.pi-help[hidden] { display: none !important; }
 .pi-interval.text_pole {
     box-sizing: border-box;
-    width: 64px;
-    min-width: 64px;
+    appearance: textfield;
+    width: 42px;
+    min-width: 0;
     max-width: 100%;
+    height: 28px;
+    min-height: 0;
     margin: 0;
-    padding: 4px 5px;
-    min-height: 30px;
-    font: inherit;
+    padding: 3px 2px;
+    border: 1px solid var(--SmartThemeBorderColor, currentColor);
+    border-radius: 5px;
+    border-color: color-mix(in srgb, currentColor 24%, transparent);
+    background: transparent;
+    color: var(--SmartThemeBodyColor, inherit);
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: normal;
     text-align: center;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 0.15s;
+}
+.pi-interval::-webkit-inner-spin-button,
+.pi-interval::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.pi-interval.text_pole:disabled { opacity: 0.4; cursor: default; border-color: transparent; }
+.pi-interval.text_pole:focus-visible, .pi-column-help:focus-visible {
+    outline: 1px solid var(--SmartThemeBodyColor, currentColor);
+    outline-offset: 2px;
 }
 .pi-editor {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
     width: 100%;
-    margin: 10px 0;
-    padding: 10px 0;
+    margin: 10px 0 0;
+    padding: 10px 0 0;
     border-top: 1px solid var(--SmartThemeBorderColor, currentColor);
 }
-.pi-editor > label { font-weight: 600; }
-.pi-editor-line { display: flex; align-items: center; gap: 8px; }
-.pi-editor small { opacity: 0.8; line-height: 1.6; white-space: pre-line; }
+.pi-editor > label { font-size: 0.9em; }
+.pi-editor-line { display: flex; align-items: center; gap: 6px; font-size: 0.85em; }
+.pi-editor .pi-interval { width: 56px; }
+.pi-editor small { flex-basis: 100%; opacity: 0.7; font-size: 0.75em; line-height: 1.5; white-space: pre-line; }
 @media (max-width: 480px) {
-    .pi-list-field { margin-inline-start: 4px; gap: 3px; }
-    .pi-interval.text_pole { width: 58px; min-width: 58px; font-size: 16px; }
+    #completion_prompt_manager #completion_prompt_manager_list .pi-grid-row {
+        grid-template-columns: minmax(0, 1fr) 42px 72px 28px;
+        column-gap: 6px;
+    }
+    .pi-interval.text_pole { width: 42px; height: 28px; font-size: 16px; }
+    .pi-editor .pi-interval { width: 56px; }
 }
