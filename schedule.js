@@ -11,10 +11,24 @@ export function getInterval(prompt) {
     return normalizeInterval(prompt?.[CONFIG_KEY]?.interval);
 }
 
-export function setIntervalForPrompt(prompt, value) {
+export function normalizeRepeat(value, interval) {
+    const limit = Math.max(1, normalizeInterval(interval));
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.min(limit, Math.max(1, Math.floor(number))) : 1;
+}
+
+export function getRepeat(prompt) {
+    return normalizeRepeat(prompt?.[CONFIG_KEY]?.repeat, getInterval(prompt));
+}
+
+export function setScheduleForPrompt(prompt, value, repeat) {
     const interval = normalizeInterval(value);
-    prompt[CONFIG_KEY] = { version: 1, interval };
+    prompt[CONFIG_KEY] = { version: 2, interval, repeat: normalizeRepeat(repeat, interval) };
     return interval;
+}
+
+export function setIntervalForPrompt(prompt, value) {
+    return setScheduleForPrompt(prompt, value, getRepeat(prompt));
 }
 
 // Count the full chat, including hidden user messages. No mutable counter means
@@ -25,11 +39,12 @@ export function countUserTurns(chat) {
     return chat.reduce((count, message) => count + (message?.is_user === true ? 1 : 0), 0);
 }
 
-export function isDue(interval, turn) {
+export function isDue(interval, turn, repeat = 1) {
     interval = normalizeInterval(interval);
     if (interval === 0) return false;
     if (interval === 1) return true;
-    return turn > 0 && turn % interval === 0;
+    // First burst starts at N, then 2N, 3N... Never wrap into the initial wait.
+    return turn >= interval && turn % interval < normalizeRepeat(repeat, interval);
 }
 
 const INSTALLED = Symbol.for('prompt-injector.schedule.v1');
@@ -51,7 +66,7 @@ export function installScheduleHooks(prototype, getChat) {
         if (source.marker) return true;
         const interval = getInterval(source);
         if (interval === 1) return true;
-        return isDue(interval, countUserTurns(getChat()));
+        return isDue(interval, countUserTurns(getChat()), getRepeat(source));
     };
 
     prototype.shouldTrigger = function (prompt, generationType) {

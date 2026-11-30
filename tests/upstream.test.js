@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
-import { installScheduleHooks, setIntervalForPrompt } from '../schedule.js';
+import { installScheduleHooks, setIntervalForPrompt, setScheduleForPrompt } from '../schedule.js';
 
 const root = process.env.ST_SOURCE_DIR;
 test('real SillyTavern PromptManager + OpenAI preparation integration', { skip: !root }, async t => {
@@ -60,6 +60,23 @@ test('real SillyTavern PromptManager + OpenAI preparation integration', { skip: 
             assert.equal(result.get('absolute').injection_order, 77);
         }
         assert.equal(JSON.stringify(manager.serviceSettings), source);
+    });
+    await t.test('consecutive injection includes full bursts and preserves empty main anchors outside them', async () => {
+        for (const prompt of prompts) setScheduleForPrompt(prompt, 5, 2);
+        for (const turn of [0, 1, 4, 5, 6, 7, 9, 10, 11, 12]) {
+            chat = Array.from({ length: turn }, () => ({ is_user: true }));
+            const due = [5, 6, 10, 11].includes(turn);
+            for (const type of ['normal', 'swipe', 'regenerate', 'continue']) {
+                const result = await prepare(type);
+                assert.equal(result.has('relative'), due);
+                assert.equal(result.has('absolute'), due);
+                assert.equal(result.get('main').content, due ? 'Card main override' : '');
+                assert.equal(result.has('jailbreak'), due);
+                assert.equal(result.has('chatHistory'), true);
+            }
+        }
+        for (const prompt of prompts) setScheduleForPrompt(prompt, 3, 1);
+        chat = Array.from({ length: 3 }, () => ({ is_user: true }));
     });
     await t.test('existing trigger and enabled settings still win', async () => {
         prompts[2].injection_trigger = ['normal'];

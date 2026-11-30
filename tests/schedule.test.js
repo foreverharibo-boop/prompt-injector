@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countUserTurns, getInterval, installScheduleHooks, isDue, normalizeInterval, setIntervalForPrompt } from '../schedule.js';
+import { countUserTurns, getInterval, getRepeat, installScheduleHooks, isDue, normalizeInterval, normalizeRepeat, setIntervalForPrompt, setScheduleForPrompt } from '../schedule.js';
+
+test('bursts start at N, repeat for R user turns, and do not include the initial wait', () => {
+    assert.deepEqual(Array.from({ length: 17 }, (_, n) => n).filter(n => isDue(5, n, 2)), [5, 6, 10, 11, 15, 16]);
+    assert.deepEqual(Array.from({ length: 8 }, (_, n) => isDue(3, n, 3)), [false, false, false, true, true, true, true, true]);
+    assert.equal(isDue(0, 5, 2), false);
+    assert.equal(isDue(1, 0, 9), true);
+    for (let n = 0; n < 30; n++) assert.equal(isDue(5, n, 1), isDue(5, n));
+});
+test('repeat defaults to one, is bounded to the period, and survives export with legacy settings', () => {
+    const legacy = { prompt_injector: { version: 1, interval: 5 } };
+    assert.equal(getRepeat(legacy), 1);
+    for (const value of [undefined, null, '', NaN, Infinity, 'oops', -1, 0]) assert.equal(normalizeRepeat(value, 5), 1);
+    assert.equal(normalizeRepeat(9, 5), 5);
+    assert.equal(normalizeRepeat(2.9, 5), 2);
+    setScheduleForPrompt(legacy, 5, 2);
+    assert.equal(getRepeat(JSON.parse(JSON.stringify(legacy))), 2);
+    setIntervalForPrompt(legacy, 7);
+    assert.equal(getRepeat(legacy), 2);
+    setIntervalForPrompt(legacy, 1);
+    assert.equal(getRepeat(legacy), 1);
+});
 
 test('intervals: 0 off, 1 every request, N on N/2N/3N, no periodic greeting', () => {
     assert.equal(isDue(0, 3), false);
