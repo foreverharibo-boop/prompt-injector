@@ -1,6 +1,6 @@
 /* Native name / controls / tokens layout plus one fixed, compact column. */
 #completion_prompt_manager #completion_prompt_manager_list .pi-grid-row {
-    grid-template-columns: minmax(0, 1fr) 42px 80px 38px;
+    grid-template-columns: minmax(0, 1fr) 26px 80px 38px;
     grid-template-areas: "name frequency controls tokens";
     column-gap: 8px;
     align-items: center;
@@ -23,7 +23,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.8em;
+    font-size: 10px;
     line-height: 1.4;
     padding: 3px 0;
     margin: 0;
@@ -72,25 +72,66 @@
     outline: 1px solid var(--SmartThemeBodyColor, currentColor);
     outline-offset: 2px;
 }
-.pi-editor {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    width: 100%;
-    margin: 10px 0 0;
-    padding: 10px 0 0;
-    border-top: 1px solid var(--SmartThemeBorderColor, currentColor);
+/* The list is intentionally much smaller than the editable form. */
+#completion_prompt_manager .pi-list-field .pi-interval.text_pole {
+    width: 26px;
+    height: 18px;
+    padding: 0 1px;
+    font-size: 10px !important;
+    line-height: 16px;
+    font-weight: normal;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    text-shadow: none;
+    background: transparent;
+    box-shadow: none;
+    transition: none;
 }
-.pi-editor > label { font-size: 0.9em; }
-.pi-editor-line { display: flex; align-items: center; gap: 6px; font-size: 0.85em; }
-.pi-editor .pi-interval { width: 56px; }
-.pi-editor small { flex-basis: 100%; opacity: 0.7; font-size: 0.75em; line-height: 1.5; white-space: pre-line; }
+#completion_prompt_manager .pi-list-field .pi-interval:not(:disabled):hover,
+#completion_prompt_manager .pi-list-field .pi-interval:focus-visible {
+    border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+#completion_prompt_manager_popup .pi-position-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    align-items: start;
+    gap: 10px;
+}
+#completion_prompt_manager_popup .pi-position-row.pi-in-chat {
+    grid-template-columns: minmax(0, 1fr) 88px minmax(60px, 0.5fr) minmax(60px, 0.5fr);
+}
+#completion_prompt_manager_popup .pi-position-row:not(.pi-in-chat) > #completion_prompt_manager_depth_block,
+#completion_prompt_manager_popup .pi-position-row:not(.pi-in-chat) > #completion_prompt_manager_order_block { display: none; }
+#completion_prompt_manager_popup .pi-position-row > div { min-width: 0; }
+#completion_prompt_manager_popup .pi-position-row > div > label { line-height: 1.5em; }
+#completion_prompt_manager_popup .pi-position-control,
+#completion_prompt_manager_popup .pi-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    border: 0;
+}
+#completion_prompt_manager_popup .pi-editor[hidden] { display: none; }
+#completion_prompt_manager_popup .pi-editor > label { font: inherit; }
+#completion_prompt_manager_popup .pi-editor .pi-interval {
+    width: 100%;
+    height: 28px;
+    margin: 5px 0;
+    font: inherit;
+    font-size: 14px;
+}
+#completion_prompt_manager_popup .pi-editor small { opacity: 0.6; font-size: 10px; line-height: 1.4; }
+#completion_prompt_manager_popup.pi-editor-open {
+    animation: none !important;
+    transition: none !important;
+}
 @media (max-width: 480px) {
     #completion_prompt_manager #completion_prompt_manager_list .pi-grid-row {
-        grid-template-columns: minmax(0, 1fr) 42px 72px 28px;
-        column-gap: 6px;
+        grid-template-columns: minmax(0, 1fr) 26px 72px 28px;
+        column-gap: 4px;
     }
-    .pi-interval.text_pole { width: 42px; height: 28px; font-size: 16px; }
-    .pi-editor .pi-interval { width: 56px; }
+    #completion_prompt_manager_popup .pi-position-row.pi-in-chat {
+        grid-template-columns: minmax(0, 1fr) 88px;
+    }
 }

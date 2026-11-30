@@ -4,6 +4,7 @@ const INSTALLED = Symbol.for('prompt-injector.ui.v1');
 const HELP = '1 = 매번 · 3 = 사용자 메시지 3·6·9번째에 · 0 = 끄기';
 const toggleHooks = new WeakMap();
 const expandedHelp = new WeakMap();
+const listSnapshots = new WeakMap();
 
 function fieldId(manager) {
     return `${manager.configuration.prefix}prompt_injector_interval`;
@@ -81,30 +82,59 @@ function storeInterval(manager, prompt, value, identifier = prompt.identifier) {
     return interval;
 }
 
+function updatePositionRow(manager) {
+    const position = document.getElementById(`${manager.configuration.prefix}prompt_manager_popup_entry_form_injection_position`);
+    const row = position?.closest('.completion_prompt_manager_popup_entry_form_control')?.parentElement;
+    if (!row) return;
+    row.classList.add('pi-position-row');
+    row.classList.toggle('pi-in-chat', position.value === '1');
+}
+
 function mountEditor(manager, prompt) {
     const prefix = manager.configuration.prefix;
-    const textArea = document.getElementById(`${prefix}prompt_manager_popup_entry_form_prompt`);
-    if (!textArea) return;
-    document.getElementById(`${fieldId(manager)}_block`)?.remove();
-    const block = document.createElement('div');
-    block.id = `${fieldId(manager)}_block`;
-    block.className = 'pi-editor';
-    const label = document.createElement('label');
-    label.htmlFor = fieldId(manager);
-    label.textContent = '삽입 빈도';
-    const line = document.createElement('div');
-    line.className = 'pi-editor-line';
-    const input = makeInput(fieldId(manager), prompt.name, displayInterval(manager, prompt));
+    const position = document.getElementById(`${prefix}prompt_manager_popup_entry_form_injection_position`);
+    const positionBlock = position?.closest('.completion_prompt_manager_popup_entry_form_control');
+    if (!positionBlock) return;
+    positionBlock.classList.add('pi-position-control');
+    let block = document.getElementById(`${fieldId(manager)}_block`);
+    if (!block) {
+        block = document.createElement('div');
+        block.id = `${fieldId(manager)}_block`;
+        block.className = 'pi-editor completion_prompt_manager_popup_entry_form_control';
+        const label = document.createElement('label');
+        label.htmlFor = fieldId(manager);
+        label.textContent = '삽입 빈도';
+        label.title = `${HELP}\n스와이프·재생성·계속 쓰기는 같은 차례로 계산해.`;
+        const input = makeInput(fieldId(manager), prompt.name, 1);
+        const help = document.createElement('small');
+        help.id = `${fieldId(manager)}_help`;
+        help.textContent = '0 끄기 · 1 매번';
+        input.setAttribute('aria-describedby', help.id);
+        block.append(label, input, help);
+        positionBlock.after(block);
+        position.addEventListener('change', () => updatePositionRow(manager));
+    }
+    block.hidden = false;
+    const input = block.querySelector('input');
+    input.value = String(displayInterval(manager, prompt));
     input.disabled = Boolean(prompt.marker) || !isEnabled(manager, prompt.identifier);
-    const unit = document.createElement('span');
-    unit.textContent = '번마다';
-    line.append(input, unit);
-    const help = document.createElement('small');
-    help.id = `${fieldId(manager)}_help`;
-    help.textContent = prompt.marker ? '대화 기록·캐릭터 정보 같은 기본 항목은 주기를 설정하지 않아.' : `${HELP}\n스와이프·재생성·계속 쓰기는 같은 차례로 계산해.`;
-    input.setAttribute('aria-describedby', help.id);
-    block.append(label, line, help);
-    textArea.insertAdjacentElement('afterend', block);
+    input.setAttribute('aria-label', `${prompt.name || '프롬프트'} 삽입 빈도`);
+    input.title = prompt.marker ? '기본 정보 항목은 주기를 설정하지 않아.' : HELP;
+    updatePositionRow(manager);
+}
+
+function syncListRow(manager, prompt) {
+    const prefix = manager.configuration.prefix;
+    const input = document.getElementById(`${prefix}pi_${prompt.identifier}`);
+    if (!input) return;
+    const enabled = isEnabled(manager, prompt.identifier);
+    input.value = String(displayInterval(manager, prompt));
+    input.disabled = !enabled;
+    const row = input.closest('[data-pm-identifier]');
+    row?.classList.toggle(`${prefix}prompt_manager_prompt_disabled`, !enabled);
+    const toggle = row?.querySelector('.prompt-manager-toggle-action');
+    toggle?.classList.toggle('fa-toggle-on', enabled);
+    toggle?.classList.toggle('fa-toggle-off', !enabled);
 }
 
 export function decorateList(manager, getChat) {
@@ -112,6 +142,13 @@ export function decorateList(manager, getChat) {
     if (!list) return;
     const prefix = manager.configuration.prefix;
     const turn = countUserTurns(getChat());
+    const rows = [...list.querySelectorAll('[data-pm-identifier]')];
+    const headerNode = list.querySelector(`.${prefix}prompt_manager_list_head`);
+    const prompts = rows.map(row => manager.getPromptById(row.dataset.pmIdentifier));
+    const key = JSON.stringify([turn, ...prompts.map(prompt => prompt ? [prompt.identifier, getInterval(prompt), isEnabled(manager, prompt.identifier)] : null)]);
+    const previous = listSnapshots.get(list);
+    if (previous?.key === key && previous.header === headerNode && rows.length === previous.rows.length
+        && rows.every((row, i) => row === previous.rows[i] && prompts[i] === previous.prompts[i])) return;
     const hook = installToggleHook(manager);
     const hintId = `${prefix}prompt_injector_hint`;
     // Remove the old always-visible banner if updating in the same page.
@@ -184,7 +221,7 @@ export function decorateList(manager, getChat) {
                     console.error('[Prompt Injector] Save failed', error);
                     globalThis.toastr?.error('삽입 빈도를 저장하지 못했어. 연결 상태를 확인해 줘.', '프롬프트 인젝터');
                 });
-                manager.renderDebounced();
+                syncListRow(manager, current);
             } catch (error) {
                 console.error('[Prompt Injector] Save failed', error);
                 globalThis.toastr?.error('삽입 빈도를 저장하지 못했어.', '프롬프트 인젝터');
@@ -193,17 +230,20 @@ export function decorateList(manager, getChat) {
         wrapper.append(input);
         row.append(wrapper);
     }
+    listSnapshots.set(list, { key, rows, prompts, header: headerNode });
 }
 
 export function installUIHooks(prototype, getChat) {
     if (prototype[INSTALLED]) return false;
-    for (const method of ['loadPromptIntoEditForm', 'updatePromptWithPromptEditForm', 'renderPromptManagerListItems', 'clearEditForm']) {
+    for (const method of ['loadPromptIntoEditForm', 'updatePromptWithPromptEditForm', 'renderPromptManagerListItems', 'clearEditForm', 'showPopup', 'hidePopup']) {
         if (typeof prototype[method] !== 'function') throw new Error(`Prompt Manager method missing: ${method}`);
     }
     const load = prototype.loadPromptIntoEditForm;
     const update = prototype.updatePromptWithPromptEditForm;
     const render = prototype.renderPromptManagerListItems;
     const clear = prototype.clearEditForm;
+    const show = prototype.showPopup;
+    const hide = prototype.hidePopup;
     prototype.loadPromptIntoEditForm = function (prompt, ...args) {
         const result = load.call(this, prompt, ...args);
         mountEditor(this, prompt);
@@ -220,8 +260,32 @@ export function installUIHooks(prototype, getChat) {
     };
     prototype.clearEditForm = function (...args) {
         const result = clear.apply(this, args);
-        document.getElementById(`${fieldId(this)}_block`)?.remove();
+        const block = document.getElementById(`${fieldId(this)}_block`);
+        if (block) { block.hidden = true; block.querySelector('input').disabled = true; }
         return result;
+    };
+    // Only the prompt edit drawer: avoid height/opacity animation of a translucent
+    // overlay while adding controls. Inspection and all other drawers stay native.
+    prototype.showPopup = function (area = 'edit') {
+        const popup = document.getElementById(`${this.configuration.prefix}prompt_manager_popup`);
+        const edit = document.getElementById(`${this.configuration.prefix}prompt_manager_popup_edit`);
+        if (area !== 'edit') {
+            popup?.classList.remove('pi-editor-open');
+            return show.call(this, area);
+        }
+        if (!popup || !edit || !document.getElementById(`${fieldId(this)}_block`)) return show.call(this, area);
+        globalThis.$?.(popup).stop(true, true);
+        popup.classList.add('pi-editor-open', 'openDrawer');
+        popup.classList.remove('closedDrawer');
+        edit.style.display = 'flex';
+        popup.style.display = 'block';
+    };
+    prototype.hidePopup = function (...args) {
+        const popup = document.getElementById(`${this.configuration.prefix}prompt_manager_popup`);
+        if (!popup?.classList.contains('pi-editor-open')) return hide.apply(this, args);
+        globalThis.$?.(popup).stop(true, true);
+        popup.style.display = 'none';
+        popup.classList.remove('pi-editor-open', 'openDrawer');
     };
     prototype.renderPromptManagerListItems = async function (...args) {
         const result = await render.apply(this, args);
